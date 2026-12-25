@@ -9,7 +9,7 @@
   const el = {
     connDot: $('connDot'), connText: $('connText'), modeBadge: $('modeBadge'), robotBadge: $('robotBadge'),
     face: $('face'), caption: $('caption'), cam: $('cam'), camHint: $('camHint'), snap: $('snap'),
-    replyBox: $('replyBox'), micBtn: $('micBtn'), lookBtn: $('lookBtn'), tourBtn: $('tourBtn'), stopBtn: $('stopBtn'),
+    replyBox: $('replyBox'), micBtn: $('micBtn'), goBtn: $('goBtn'), lookBtn: $('lookBtn'), tourBtn: $('tourBtn'), stopBtn: $('stopBtn'),
     camBtn: $('camBtn'), wakeBtn: $('wakeBtn'), viewLabel: $('viewLabel'), speechHint: $('speechHint'),
     textForm: $('textForm'), textInput: $('textInput')
   };
@@ -81,7 +81,7 @@
     // state.busy 表示“有一次提问/看一眼请求正在进行”；state.touring 表示“环顾流程进行中”。
     // 两者分开，否则环顾自己的 ask() 会被自己设置的 busy 挡掉。
     const lock = state.busy || state.touring;
-    [el.micBtn, el.lookBtn].forEach((b) => { b.disabled = lock; });
+    [el.micBtn, el.goBtn, el.lookBtn].forEach((b) => { b.disabled = lock; });
     // 环顾进行中，“环顾四周/结束环顾”按钮保持可点，方便中途结束；其余时候随 busy 禁用。
     el.tourBtn.disabled = state.busy && !state.touring;
     document.querySelectorAll('#dpad [data-move]').forEach((b) => {
@@ -532,19 +532,21 @@
     showHeard(t);
     ask(t);
   });
+  // 方向控制。前进/后退用 0.25（固件 PWM_GAIN=2 → 50% 占空比），实测 0.15 带不动 TT 电机。
+  async function nudge(kind) {
+    if (kind === 'stop') { stopAll(); return; }
+    if (state.touring || state.busy) return;
+    try {
+      if (kind === 'left') { await moveTo(0, 0.25, 700); updateView(+1); }
+      else if (kind === 'right') { await moveTo(0, -0.25, 700); updateView(-1); }
+      else if (kind === 'forward') await moveTo(0.25, 0, 1000);
+      else if (kind === 'backward') await moveTo(-0.25, 0, 1000);
+    } catch (e) { setExpr('error', 2000); showError('移动失败：' + e.message); }
+  }
   document.querySelectorAll('#dpad [data-move]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const kind = btn.dataset.move;
-      if (kind === 'stop') { stopAll(); return; }
-      if (state.touring || state.busy) return;
-      try {
-        if (kind === 'left') { await moveTo(0, 0.25, 700); updateView(+1); }
-        else if (kind === 'right') { await moveTo(0, -0.25, 700); updateView(-1); }
-        else if (kind === 'forward') await moveTo(0.15, 0, 800);
-        else if (kind === 'backward') await moveTo(-0.12, 0, 800);
-      } catch (e) { setExpr('error', 2000); showError('移动失败：' + e.message); }
-    });
+    btn.addEventListener('click', () => nudge(btn.dataset.move));
   });
+  el.goBtn.addEventListener('click', () => nudge('forward'));
   window.addEventListener('beforeunload', () => {
     if (state.stream) { try { state.stream.getTracks().forEach((t) => t.stop()); } catch (e) {} }
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} }

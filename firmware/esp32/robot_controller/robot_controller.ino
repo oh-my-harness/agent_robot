@@ -39,8 +39,9 @@
 #include <WiFi.h>
 
 // ============================ 需要你填写 / 确认 ============================
-static const char *WIFI_SSID = "WIFI_SSID";   // ← 改成你的 2.4GHz Wi-Fi 名称
-static const char *WIFI_PASS = "WIFI_PASS";   // ← 改成你的 Wi-Fi 密码
+// Wi-Fi 凭据放在本地文件 secrets.h（已 gitignore，不提交）：
+//   cp secrets.h.example secrets.h 后填写 2.4GHz Wi-Fi 的 WIFI_SSID / WIFI_PASS
+#include "secrets.h"
 static const uint16_t TCP_PORT = 3333;
 
 // 引脚（可改，但要与接线一致；避开 GPIO6-11 闪存脚与仅输入脚 34-39）
@@ -61,6 +62,10 @@ static const float OBSTACLE_CM = 25.0f;
 static const uint32_t TELEMETRY_MS = 200;
 static const float DEADZONE = 0.02f;
 static const int PWM_MAX = 255;
+// 实测：TT 电机在 4×AA 供电、轮子悬空时，25% 占空比起步困难，50% 可以转动。
+// 控制指令仍限幅在 MAX_LINEAR=0.25 / MAX_TURN=0.30；这里放大到 PWM 占空比：
+// 前进 0.25 → 50% 占空比；单轮转向 0.25 → 50%；混控峰值 0.5 → 100%（自动钳位）。
+static const float PWM_GAIN = 2.0f;
 // =========================================================================
 
 WiFiServer server(TCP_PORT);
@@ -92,7 +97,8 @@ void writeMotor(int pwmPin, int in1Pin, int in2Pin, float v) {
     digitalWrite(in1Pin, LOW);
     digitalWrite(in2Pin, LOW);
   }
-  analogWrite(pwmPin, (int)(fabsf(v) * PWM_MAX));
+  float duty = fminf(fabsf(v) * PWM_GAIN, 1.0f);
+  analogWrite(pwmPin, (int)(duty * PWM_MAX));
 }
 
 void applyMix(float lin, float ang) {
